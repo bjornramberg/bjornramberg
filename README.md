@@ -19,11 +19,11 @@ The day job is mostly people and platforms, so the terminal is where I still get
   </tr>
 </table>
 
-## 🛠 Projects
+## Projects
 
 | Project | What it does | Lang |
 |---|---|---|
-| [omakaiju](https://github.com/bjornramberg/omakaiju) | Dual-pane file manager for the terminal | Go |
+| [omakaiju](https://github.com/bjornramberg/omakaiju) | Blazing fast dual-pane file manager for the terminal | Go |
 | [omarchy-power-flow](https://github.com/bjornramberg/omarchy-power-flow) | Animates live power flow in the Omarchy bar | Go · QML |
 | [batrat](https://github.com/bjornramberg/batrat) | Shows which processes are draining your battery | Go |
 | [zenplayer](https://github.com/bjornramberg/zenplayer) | Plays YouTube Music in the terminal, with album art | Python |
@@ -31,7 +31,7 @@ The day job is mostly people and platforms, so the terminal is where I still get
 | [ratbagtui](https://github.com/bjornramberg/ratbagtui) | Configures mice via libratbag | Rust |
 | [betterdisk](https://github.com/bjornramberg/betterdisk) | Maps disk usage as a treemap | Rust |
 | [netinspect](https://github.com/bjornramberg/netinspect) | Watches outgoing network traffic per process | Python |
-| [fastfinder](https://github.com/bjornramberg/fastfinder) | Finds files and dirs, skipping `.git` and other noise | Go |
+| [fastfinder](https://github.com/bjornramberg/fastfinder) | Finds files and dirs fast, skipping noise | Go |
 | [pyty](https://github.com/bjornramberg/pyty) | Distraction-free talk timer for presenters | Python |
 | [rom_tools](https://github.com/bjornramberg/rom_tools) | Dedupes and renames ROM sets for RetroArch | Bash |
 
@@ -57,7 +57,7 @@ Also curating [awesome-linux-productivity-apps](https://github.com/bjornramberg/
 | **OS** | ![Omarchy](https://img.shields.io/badge/Omarchy-121011?style=flat-square&logo=omarchy&logoColor=white) ![Arch](https://img.shields.io/badge/Arch-121011?style=flat-square&logo=archlinux&logoColor=white) ![Debian](https://img.shields.io/badge/Debian-121011?style=flat-square&logo=debian&logoColor=white) ![Ubuntu](https://img.shields.io/badge/Ubuntu-121011?style=flat-square&logo=ubuntu&logoColor=white) ![FreeBSD](https://img.shields.io/badge/FreeBSD-121011?style=flat-square&logo=freebsd&logoColor=white) |
 | **Daily drivers** | ![Neovim](https://img.shields.io/badge/Neovim-483699?style=flat-square&logo=neovim&logoColor=white) ![Zed](https://img.shields.io/badge/Zed-483699?style=flat-square&logo=zedindustries&logoColor=white) ![Obsidian](https://img.shields.io/badge/Obsidian-483699?style=flat-square&logo=obsidian&logoColor=white) ![EmuDeck](https://img.shields.io/badge/EmuDeck-483699?style=flat-square) |
 
-<summary>GitHub stats</summary>
+## GitHub stats
 <br />
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://github-stats-extended.vercel.app/api?username=bjornramberg&theme=darcula&hide_border=true" />
