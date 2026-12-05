@@ -6,18 +6,7 @@ The day job is mostly people and platforms, so the terminal is where I still get
 
 [bjornramberg.github.io](https://bjornramberg.github.io) · [Kilobyte Thoughts](https://bjornramberg.github.io/#thoughts) (short posts) · [LinkedIn](https://linkedin.com/in/bjorn-ramberg)
 
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <a href="https://github.com/bjornramberg/omarchy-power-flow"><img src="https://raw.githubusercontent.com/bjornramberg/omarchy-power-flow/main/preview.png" alt="omarchy-power-flow" /></a>
-      <br /><sub><b>omarchy-power-flow</b> · live power-flow animation in the Omarchy bar</sub>
-    </td>
-    <td width="50%" align="center">
-      <a href="https://github.com/bjornramberg/zenplayer"><img src="https://raw.githubusercontent.com/bjornramberg/zenplayer/main/preview.png" alt="zenplayer" /></a>
-      <br /><sub><b>zenplayer</b> · YouTube Music in the terminal, with album art</sub>
-    </td>
-  </tr>
-</table>
+![](./profile-3d-contrib/profile-night-green.svg)
 
 ## Projects
 
@@ -63,5 +52,3 @@ Also curating [awesome-linux-productivity-apps](https://github.com/bjornramberg/
   <source media="(prefers-color-scheme: dark)" srcset="https://github-stats-extended.vercel.app/api?username=bjornramberg&theme=darcula&hide_border=true" />
   <img alt="GitHub stats" src="https://github-stats-extended.vercel.app/api?username=bjornramberg&hide_border=true" />
 </picture>
-
-![](./profile-3d-contrib/profile-night-green.svg)
