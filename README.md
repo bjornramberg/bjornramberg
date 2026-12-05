@@ -63,3 +63,5 @@ Also curating [awesome-linux-productivity-apps](https://github.com/bjornramberg/
   <source media="(prefers-color-scheme: dark)" srcset="https://github-stats-extended.vercel.app/api?username=bjornramberg&theme=darcula&hide_border=true" />
   <img alt="GitHub stats" src="https://github-stats-extended.vercel.app/api?username=bjornramberg&hide_border=true" />
 </picture>
+
+![](./profile-3d-contrib/profile-night-green.svg)
