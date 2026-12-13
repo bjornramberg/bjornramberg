@@ -6,7 +6,9 @@ The day job is mostly people and platforms, so the terminal is where I still get
 
 [bjornramberg.github.io](https://bjornramberg.github.io) · [Kilobyte Thoughts](https://bjornramberg.github.io/#thoughts) (short posts) · [LinkedIn](https://linkedin.com/in/bjorn-ramberg)
 
-![](./profile-3d-contrib/profile-night-green.svg)
+![Contribution skyline — every tower is a day of contributions](profile-flair/skyline.svg)
+
+![GitHub stats](profile-flair/stats.svg)
 
 ## Projects
 
@@ -46,9 +48,3 @@ Also curating [awesome-linux-productivity-apps](https://github.com/bjornramberg/
 | **OS** | ![Omarchy](https://img.shields.io/badge/Omarchy-121011?style=flat-square&logo=omarchy&logoColor=white) ![Arch](https://img.shields.io/badge/Arch-121011?style=flat-square&logo=archlinux&logoColor=white) ![Debian](https://img.shields.io/badge/Debian-121011?style=flat-square&logo=debian&logoColor=white) ![Ubuntu](https://img.shields.io/badge/Ubuntu-121011?style=flat-square&logo=ubuntu&logoColor=white) ![FreeBSD](https://img.shields.io/badge/FreeBSD-121011?style=flat-square&logo=freebsd&logoColor=white) |
 | **Daily drivers** | ![Neovim](https://img.shields.io/badge/Neovim-483699?style=flat-square&logo=neovim&logoColor=white) ![Zed](https://img.shields.io/badge/Zed-483699?style=flat-square&logo=zedindustries&logoColor=white) ![Obsidian](https://img.shields.io/badge/Obsidian-483699?style=flat-square&logo=obsidian&logoColor=white) ![EmuDeck](https://img.shields.io/badge/EmuDeck-483699?style=flat-square) |
 
-## GitHub stats
-<br />
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github-stats-extended.vercel.app/api?username=bjornramberg&theme=darcula&hide_border=true" />
-  <img alt="GitHub stats" src="https://github-stats-extended.vercel.app/api?username=bjornramberg&hide_border=true" />
-</picture>
