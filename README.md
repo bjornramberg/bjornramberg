@@ -6,9 +6,9 @@ The day job is mostly people and platforms, so the terminal is where I still get
 
 [bjornramberg.github.io](https://bjornramberg.github.io) · [Kilobyte Thoughts](https://bjornramberg.github.io/#thoughts) (short posts) · [LinkedIn](https://linkedin.com/in/bjorn-ramberg)
 
-![Contribution skyline — every tower is a day of contributions](profile-flair/skyline.svg)
+![GitHub stats](stats.png)
 
-![GitHub stats](profile-flair/stats.svg)
+![Contribution skyline — every tower is a day of contributions](profile-flair/skyline.svg)
 
 ## Projects
 
