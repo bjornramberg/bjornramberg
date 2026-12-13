@@ -8,8 +8,6 @@ The day job is mostly people and platforms, so the terminal is where I still get
 
 ![GitHub stats](stats.png)
 
-![Contribution skyline — every tower is a day of contributions](profile-flair/skyline.svg)
-
 ## Projects
 
 | Project | What it does | Lang |
