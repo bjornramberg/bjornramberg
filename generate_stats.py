@@ -30,7 +30,10 @@ import sys
 import urllib.request
 from dataclasses import dataclass, field
 
-from PIL import Image, ImageDraw, ImageFont
+try:
+    from PIL import Image, ImageDraw, ImageFont
+except ImportError:  # pragma: no cover - friendly hint for first-time users
+    raise SystemExit("Pillow is required:  pip install -r requirements.txt")
 
 VERSION = "1.0"
 
