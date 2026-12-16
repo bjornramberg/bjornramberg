@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Flair dashboard — render a 1280x720 dark GitHub stats card (PNG).
+"""gh-hud dashboard — render a 1280x720 dark GitHub stats card (PNG).
 
 Layout (GitHub Dark Dimmed palette, JetBrains Mono, flat/minimalist):
   header bar with status pills · isometric contribution voxel chart ·
@@ -35,7 +35,7 @@ try:
 except ImportError:  # pragma: no cover - friendly hint for first-time users
     raise SystemExit("Pillow is required:  pip install -r requirements.txt")
 
-VERSION = "1.0"
+VERSION = "2.0"
 
 # --------------------------------------------------------------------------
 # Palette — GitHub Dark Dimmed / Tokyo-Night inspired
@@ -103,6 +103,7 @@ class ProfileData:
     issues: int
     stars: int
     star_history: list[int] = field(default_factory=list)  # cumulative, ~12 pts
+    stars_by_month: list[int] = field(default_factory=list)  # new stars/month, last 12
     repo_count: int = 0
     active_repos: int = 0
     languages: list[Language] = field(default_factory=list)
@@ -146,6 +147,7 @@ query($login: String!) {
     repos: repositories(first: 100, ownerAffiliations: OWNER, isFork: false,
                         orderBy: {field: STARGAZERS, direction: DESC}) {
       nodes {
+        nameWithOwner
         stargazerCount
         pushedAt
         languages(first: 10, orderBy: {field: SIZE, direction: DESC}) {
@@ -160,6 +162,16 @@ query($login: String!) {
 }
 """
 
+# The Actions (integration) GITHUB_TOKEN may not list `stargazers`
+# ("Resource not accessible by integration"); QUERY_NO_STARGAZERS is the
+# fallback used then; star history is retried via REST (see below).
+_STARGAZERS_BLOCK = """        stargazers(first: 100, orderBy: {field: STARRED_AT, direction: ASC}) {
+          edges { starredAt }
+        }
+"""
+QUERY_NO_STARGAZERS = QUERY.replace(_STARGAZERS_BLOCK, "")
+assert QUERY_NO_STARGAZERS != QUERY, "stargazers block not found in QUERY"
+
 
 def token() -> str:
     for var in ("GITHUB_TOKEN", "GH_TOKEN"):
@@ -173,31 +185,105 @@ def token() -> str:
     return ""
 
 
-def fetch_live(username: str) -> ProfileData:
-    tok = token()
-    if not tok:
-        raise SystemExit("No GitHub token: set GITHUB_TOKEN/GH_TOKEN, use "
-                         "`gh auth login`, or run with --mock.")
-    body = json.dumps({"query": QUERY, "variables": {"login": username}}).encode()
+def _graphql(query: str, tok: str, username: str) -> dict:
+    body = json.dumps({"query": query, "variables": {"login": username}}).encode()
     req = urllib.request.Request(
         "https://api.github.com/graphql", data=body, method="POST",
         headers={"Authorization": f"Bearer {tok}",
                  "Accept": "application/vnd.github+json",
                  "Content-Type": "application/json",
                  "X-GitHub-Api-Version": "2022-11-28",
-                 "User-Agent": "flair-dashboard"})
+                 "User-Agent": "gh-hud-dashboard"})
     try:
         with urllib.request.urlopen(req, timeout=90) as resp:
-            payload = json.load(resp)
+            return json.load(resp)
     except urllib.error.HTTPError as e:
         raise SystemExit(f"GitHub API HTTP {e.code}: "
                          f"{e.read().decode('utf-8', 'replace')[:400]}")
-    if payload.get("errors"):
-        raise SystemExit(f"GitHub GraphQL errors: {payload['errors']}")
-    return normalize(payload["data"]["user"])
 
 
-def normalize(user: dict) -> ProfileData:
+def _only_stargazers_forbidden(errors: list) -> bool:
+    return bool(errors) and all(
+        "stargazers" in (e.get("path") or []) for e in errors)
+
+
+def fetch_live(username: str) -> ProfileData:
+    tok = token()
+    if not tok:
+        raise SystemExit("No GitHub token: set GITHUB_TOKEN/GH_TOKEN, use "
+                         "`gh auth login`, or run with --mock.")
+    payload = _graphql(QUERY, tok, username)
+    errors = payload.get("errors") or []
+    star_dates = None
+    if errors and _only_stargazers_forbidden(errors):
+        # e.g. the workflow's built-in GITHUB_TOKEN in GitHub Actions:
+        # retry without GraphQL `stargazers`, then try the REST endpoint
+        # for per-month new-star counts (snapshots cover it if that also fails).
+        print("note: token cannot list GraphQL stargazers; retrying via "
+              "REST for star history", file=sys.stderr)
+        payload = _graphql(QUERY_NO_STARGAZERS, tok, username)
+        errors = payload.get("errors") or []
+        if not errors:
+            star_dates = fetch_star_dates_rest(
+                tok, payload["data"]["user"]["repos"]["nodes"])
+            print(f"note: REST stargazers returned {len(star_dates)} dates",
+                  file=sys.stderr)
+    if errors:
+        raise SystemExit(f"GitHub GraphQL errors: {errors}")
+    return normalize(payload["data"]["user"], star_dates)
+
+
+def fetch_star_dates_rest(tok: str, repos: list) -> list[str]:
+    """Starred-at months via REST (fallback when GraphQL `stargazers` is
+    forbidden for the token, e.g. the Actions GITHUB_TOKEN). Best effort:
+    returns whatever was collected before any failure."""
+    dates: list[str] = []
+    for repo in repos:
+        full = repo.get("nameWithOwner")
+        if not full or not (repo.get("stargazerCount") or 0):
+            continue
+        url = f"https://api.github.com/repos/{full}/stargazers?per_page=100"
+        for _page in range(10):  # cap 1000 stars per repo
+            if not url:
+                break
+            req = urllib.request.Request(
+                url, headers={"Authorization": f"Bearer {tok}",
+                              "Accept": "application/vnd.github.star+json",
+                              "Content-Type": "application/json",
+                              "X-GitHub-Api-Version": "2022-11-28",
+                              "User-Agent": "gh-hud-dashboard"})
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    items = json.load(resp)
+                    link = resp.headers.get("Link", "")
+            except Exception as e:  # HTTPError, timeout, bad JSON...
+                print(f"note: REST stargazers failed for {full}: {e}",
+                      file=sys.stderr)
+                return dates
+            for item in items:
+                if item.get("starred_at"):
+                    dates.append(item["starred_at"][:7])  # YYYY-MM
+            url = next((part.split(";")[0].strip().strip("<>")
+                        for part in link.split(",")
+                        if 'rel="next"' in part), None)
+            if len(dates) >= 5000:
+                return dates
+    return dates
+
+
+def last_12_months(today: dt.date | None = None) -> list[dt.date]:
+    """First-of-month dates for the last 12 months, ascending."""
+    today = today or dt.date.today()
+    out, year, month = [], today.year, today.month
+    for _ in range(12):
+        out.append(dt.date(year, month, 1))
+        month -= 1
+        if month == 0:
+            month, year = 12, year - 1
+    return list(reversed(out))
+
+
+def normalize(user: dict, star_dates_override: list[str] | None = None) -> ProfileData:
     cal = user["contributionsCollection"]["contributionCalendar"]
     weeks = [[(d["date"], int(d["contributionCount"])) for d in w["contributionDays"]]
              for w in cal["weeks"]]
@@ -222,23 +308,29 @@ def normalize(user: dict) -> ProfileData:
     langs = [Language(n, b, c) for n, (b, c) in
              sorted(languages.items(), key=lambda kv: -kv[1][0])]
 
+    if star_dates_override is not None:
+        star_dates = list(star_dates_override)
+
+    month_keys = [d.strftime("%Y-%m") for d in last_12_months()]
+    stars_by_month = ([sum(1 for d in star_dates if d == m) for m in month_keys]
+                      if star_dates else [])
+
     # Cumulative stars per month over the last 12 months (real history).
-    star_dates.sort()
-    months, cursor = [], dt.date.today().replace(day=1)
-    for _ in range(12):
-        months.append(cursor.strftime("%Y-%m"))
-        cursor = (cursor.replace(day=28) - dt.timedelta(days=27)).replace(day=1)
-    months.reverse()
-    history, running = [], 0
-    idx = 0
-    for month in months:
-        while idx < len(star_dates) and star_dates[idx] <= month:
-            running += 1
-            idx += 1
-        history.append(running)
-    # Stars earned before the window count as the starting baseline.
-    if star_dates and history and history[0] == 0 and star_dates[0] < months[0]:
-        history = [sum(1 for d in star_dates if d <= m) for m in months]
+    # Empty when the token cannot list stargazers (Actions GITHUB_TOKEN):
+    # (monthly counts then come from nightly snapshots).
+    history = []
+    if star_dates:
+        star_dates.sort()
+        months = [d.strftime("%Y-%m") for d in last_12_months()]
+        running, idx = 0, 0
+        for month in months:
+            while idx < len(star_dates) and star_dates[idx] <= month:
+                running += 1
+                idx += 1
+            history.append(running)
+        # Stars earned before the window count as the starting baseline.
+        if history and history[0] == 0 and star_dates[0] < months[0]:
+            history = [sum(1 for d in star_dates if d <= m) for m in months]
 
     return ProfileData(
         username=user["login"], weeks=weeks,
@@ -249,7 +341,7 @@ def normalize(user: dict) -> ProfileData:
         pr_merged=int(user["merged"]["totalCount"]),
         pr_open=int(user["openPrs"]["totalCount"]),
         issues=int(user["issues"]["totalCount"]),
-        stars=stars, star_history=history,
+        stars=stars, star_history=history, stars_by_month=stars_by_month,
         repo_count=int(user["repositories"]["totalCount"]),
         active_repos=active_repos,
         languages=langs,
@@ -289,7 +381,9 @@ def fetch_mock(username: str) -> ProfileData:
         total_contributions=sum(c for wk in weeks for _d, c in wk),
         current_streak=current, longest_streak=longest, active_days=active,
         total_days=ndays, pr_total=342, pr_merged=289, pr_open=7, issues=96,
-        stars=history[-1], star_history=history, repo_count=42, active_repos=17,
+        stars=history[-1], star_history=history,
+        stars_by_month=[history[0] - 120] + [b - a for a, b in zip(history, history[1:])],
+        repo_count=42, active_repos=17,
         languages=langs, lang_total=sum(l.size for l in langs))
 
 
@@ -381,9 +475,9 @@ class Canvas:
         self.octocat(44, y + 13)
         title = f"@{self.data.username.upper()} // GITHUB STATS"
         self.text(92, y + h / 2, title, size=19, bold=True, anchor="lm")
-        now = dt.datetime.now(dt.timezone.utc).strftime("%H:%M")
+        now = dt.datetime.now(dt.timezone.utc).strftime("%d %b %Y").upper()
         x2 = self.pill(1236, y + 16, f"PYTHON RENDERED // v{VERSION}")
-        self.pill(x2 - 12, y + 16, f"AUTOMATED NIGHTLY // SYNCED: {now} UTC",
+        self.pill(x2 - 12, y + 16, f"AUTOMATED NIGHTLY // SYNCED: {now}",
                   dot_color=(57, 211, 83))
 
     def card_title(self, x, y, label):
@@ -401,7 +495,7 @@ class Canvas:
         left = (ox - 6 * tw / 2, oy + 6 * th / 2)
         self.poly([(back[0], back[1] - th / 2 - 3), (right[0] + tw / 2 + 3, right[1]),
                    (front[0], front[1] + th / 2 + 3), (left[0] - tw / 2 - 3, left[1])],
-                  fill=(15, 20, 28), outline=(40, 48, 58))
+                  fill=(24, 31, 41), outline=(58, 68, 82))
         cells = []
         for wi, week in enumerate(weeks):
             for di, (_date, count) in enumerate(week):
@@ -415,7 +509,7 @@ class Canvas:
             n = (cx, top_c - th / 2); e = (cx + tw / 2, top_c)
             s = (cx, top_c + th / 2); wst = (cx - tw / 2, top_c)
             if height == 0:
-                self.poly([n, e, s, wst], fill=(17, 22, 29), outline=(45, 52, 61))
+                self.poly([n, e, s, wst], fill=(29, 37, 48), outline=(66, 76, 90))
                 continue
             wb = (cx - tw / 2, cy); sb = (cx, cy + th / 2); eb = (cx + tw / 2, cy)
             self.poly([wst, s, sb, wb], fill=color)                       # left
@@ -465,19 +559,45 @@ class Canvas:
             self.text(x + 330, ly + 7, f"{lang.name} ({pct:.0f}%)", size=15, anchor="lm")
             ly += 42
 
-    def sparkline(self, x, y, w, h, values, color=(49, 120, 198)):
-        if len(values) < 2:
+    def month_bars(self, x, y, w, h, values):
+        """One vertical bar per month: height = new stars that month,
+        scaled so the busiest month is full height, coloured in the same
+        green scale as the contribution voxels (brightest near the peak).
+        Faint nub for zero months, tiny month initials underneath."""
+        if not values:
             return
-        lo, hi = min(values), max(values)
-        span = (hi - lo) or 1
-        pts = [(x + w * i / (len(values) - 1),
-                y + h - 4 - ((v - lo) / span) * (h - 10) - (h - 10) / 2 * (0 if span > 1 else 0))
-               if hi > lo else
-               (x + w * i / (len(values) - 1), y + h / 2)
-               for i, v in enumerate(values)]
-        self.poly(pts + [(pts[-1][0], y + h), (pts[0][0], y + h)], fill=(18, 32, 52))
-        scaled = [(px * SCALE, py * SCALE) for px, py in pts]
-        self.d.line(scaled, fill=color, width=2 * SCALE, joint="curve")
+        months = last_12_months()
+        slot = w / len(values)
+        bw = max(6, int(slot * 0.55))
+        bottom = y + h
+        peak = max(values) or 1
+        # baseline
+        self.d.rectangle([x * SCALE, bottom * SCALE, (x + w) * SCALE,
+                          (bottom + 1) * SCALE], fill=(48, 54, 61))
+        for i, v in enumerate(values):
+            bh = max(2.0, round(v / peak * h)) if v > 0 else 2.0
+            bx = x + i * slot + (slot - bw) / 2
+            if v == 0:
+                color = (49, 58, 72)
+            else:
+                # Same green scale as the contribution voxels, stepped by
+                # share of the busiest month: brightest at/near the peak.
+                frac = v / peak
+                if frac >= 0.75:
+                    color = GREEN_SCALE[4][2]   # #39d353
+                elif frac >= 0.45:
+                    color = GREEN_SCALE[3][2]   # #26a641
+                elif frac >= 0.2:
+                    color = GREEN_SCALE[2][2]   # #006d32
+                else:
+                    color = GREEN_SCALE[1][2]   # #0e4429
+            self.d.rounded_rectangle(
+                [bx * SCALE, (bottom - bh) * SCALE, (bx + bw) * SCALE,
+                 bottom * SCALE],
+                radius=min(3, bh / 2) * SCALE, fill=color)
+            letter = months[i].strftime("%b")[0] if i < len(months) else ""
+            self.text(bx + bw / 2, bottom + 8, letter, size=9, fill=FAINT,
+                      anchor="mm")
 
     def star_icon(self, x, y, r=8):
         pts = []
@@ -544,10 +664,12 @@ class Canvas:
         d = self.data
         xs = [24 + i * (w + gap) for i in range(4)]
 
-        # Card 1 — stars + cumulative sparkline
+        # Card 1 — stars + new-stars-per-month bars (one bar per month,
+        # busiest month full height, e.g. 5 in Jan vs max 10 in Jun -> Jan
+        # renders at half of Jun's height).
         self.metric_card(xs[0], y, w, h, "STARS RECEIVED", f"{d.stars:,}", "",
                          icon="star")
-        self.sparkline(xs[0] + 20, y + 92, w - 40, 44, d.star_history)
+        self.month_bars(xs[0] + 20, y + 94, w - 40, 32, d.stars_by_month)
 
         # Card 2 — PRs + merged pill
         merged_pct = round(d.pr_merged / d.pr_total * 100) if d.pr_total else 0
@@ -589,20 +711,86 @@ class Canvas:
 
 
 # --------------------------------------------------------------------------
+# Star-history snapshots — persisted nightly totals used for the
+# per-month new-star bars when per-star timestamps are unavailable
+# when the token cannot list individual stargazers (Actions GITHUB_TOKEN
+# forbids both GraphQL `stargazers` and the REST endpoint). The workflow
+# commits star-history.json alongside stats.png, so the series accumulates
+# one point per run; seed it once from a personal-token run for full history.
+# --------------------------------------------------------------------------
+def load_star_snapshots(path: str) -> list[tuple[str, int]]:
+    try:
+        with open(path, encoding="utf-8") as fh:
+            raw = json.load(fh)
+    except (OSError, ValueError):
+        return []
+    snaps = {}
+    for entry in raw if isinstance(raw, list) else []:
+        try:
+            snaps[str(entry["date"])] = int(entry["stars"])
+        except (KeyError, TypeError, ValueError):
+            continue
+    return sorted(snaps.items())
+
+
+def monthly_new_stars(snaps: list[tuple[str, int]]) -> list[int]:
+    """New stars per month for the last 12 months, from cumulative-total
+    snapshots: each month's value is its last snapshot minus the previous
+    month's (the pre-window snapshot, if any, seeds the first month)."""
+    if not snaps:
+        return []
+    months = last_12_months()
+    cum = []
+    for m in months:
+        month_end = (dt.date.today() if m == months[-1]
+                     else dt.date(m.year, m.month + 1, 1) - dt.timedelta(days=1))
+        vals = [s for d, s in snaps if d <= month_end.isoformat()]
+        cum.append(vals[-1] if vals else 0)
+    prev_vals = [s for d, s in snaps if d < months[0].isoformat()]
+    prev = prev_vals[-1] if prev_vals else 0
+    out = []
+    for c in cum:
+        out.append(max(0, c - prev))
+        prev = c
+    return out
+
+
+def record_star_snapshot(path: str, stars: int) -> list[tuple[str, int]]:
+    today = dt.date.today()
+    snaps = [(d, s) for d, s in load_star_snapshots(path)
+             if d != today.isoformat()
+             and d >= (today - dt.timedelta(days=370)).isoformat()]
+    snaps.append((today.isoformat(), int(stars)))
+    snaps.sort()
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump([{"date": d, "stars": s} for d, s in snaps], fh, indent=2)
+        fh.write("\n")
+    return snaps
+
+
+# --------------------------------------------------------------------------
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--username", default=os.environ.get("FLAIR_USERNAME")
+    ap.add_argument("--username", default=os.environ.get("GH_HUD_USERNAME") or os.environ.get("FLAIR_USERNAME")
                     or os.environ.get("GITHUB_REPOSITORY_OWNER") or "bjornramberg",
-                    help="GitHub username (default: $FLAIR_USERNAME / repo owner)")
+                    help="GitHub username (default: $GH_HUD_USERNAME / repo owner)")
     ap.add_argument("--output", default="stats.png", help="output PNG path")
     ap.add_argument("--mock", "--demo", action="store_true", dest="mock",
                     help="offline preview with seeded dummy data (no token/API)")
     ap.add_argument("--top-languages", type=int, default=6,
                     help="languages shown in the donut/legend (default 6)")
+    ap.add_argument("--history-file",
+                    default=os.path.join(SCRIPT_DIR, "star-history.json"),
+                    help="star-total snapshots file (default: star-history.json "
+                         "next to this script; written on live runs)")
     args = ap.parse_args()
 
     data = fetch_mock(args.username) if args.mock else fetch_live(args.username)
+    if not args.mock:
+        snaps = record_star_snapshot(args.history_file, data.stars)
+        if not data.stars_by_month:
+            data.stars_by_month = monthly_new_stars(snaps)
     img = Canvas(data, max(1, min(8, args.top_languages))).render()
     out_dir = os.path.dirname(os.path.abspath(args.output))
     os.makedirs(out_dir, exist_ok=True)
